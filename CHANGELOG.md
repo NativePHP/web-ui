@@ -7,6 +7,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Fix browser input and action events on NativePHP versions that expose
   `dispatchUiEvent()`, retaining the legacy dispatcher for older versions.
+- Draw `popover` as a bubble while it is visible. A closed one showed its
+  content in the page.
+- Fold `accordion` content away until it is expanded, and report changes.
+- Scroll inside a `refreshable`, keep a `bottom_bar` at the bottom of the
+  screen, and read bare hex color classes such as `from-#B72D55`.
 
 First public alpha, installable from `main`. Renders `Route::native()`
 screens as HTML in a browser from the same Blade source the mobile app

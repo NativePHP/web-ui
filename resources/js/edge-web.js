@@ -216,6 +216,13 @@
     a.nodeType === b.nodeType && (a.nodeType !== 1 || a.tagName === b.tagName);
 
   function syncAttrs(from, to) {
+    if (from.matches('details[data-edge-expanded]') && to.matches('details[data-edge-expanded]')) {
+      // An accordion the person opened or closed stays as they left it,
+      // until the value PHP sends changes.
+      const same = from.dataset.edgeExpanded === to.dataset.edgeExpanded;
+      to.open = same ? from.open : to.open;
+      from._edgeOpen = to.open;
+    }
     for (const attr of Array.from(from.attributes)) {
       if (!to.hasAttribute(attr.name)) from.removeAttribute(attr.name);
     }
@@ -1125,6 +1132,20 @@
       enqueue({ type: EV.PRESS, callback_id: cb(el, 'edgePress') }, el);
     }
   });
+
+  // Accordions open and close in the browser; PHP hears of the person's
+  // changes only. `toggle` doesn't bubble, and also fires for a group that
+  // was rendered open or that an update opened.
+  document.addEventListener('toggle', (e) => {
+    const el = e.target;
+    if (!(el instanceof Element) || !el.matches('details[data-edge-expanded]')) return;
+    const known = el._edgeOpen ?? el.dataset.edgeExpanded === '1';
+    if (el.open === known) return;
+    el._edgeOpen = el.open;
+    if (el.dataset.edgeAccordion) {
+      enqueue({ type: EV.TOGGLE, callback_id: cb(el, 'edgeAccordion'), value: el.open }, el);
+    }
+  }, true);
 
   // Long press (pointer hold ≥ 500ms).
   let lpTimer = null;

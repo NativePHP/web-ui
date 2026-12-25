@@ -52,7 +52,7 @@ class WebRenderer
         }
 
         return match ($type) {
-            'column' => static::container($node, 'div', 'flex flex-col', $ctx),
+            'column' => static::container($node, 'div', 'flex flex-col'.static::fillClass($node), $ctx),
             'row' => static::container($node, 'div', 'flex flex-row items-center', $ctx),
             'stack' => static::container($node, 'div', 'edge-stack grid', $ctx),
             'scroll_view' => static::scrollView($node, $p, $ctx),
@@ -84,6 +84,8 @@ class WebRenderer
             'activity_indicator' => static::activityIndicator($node, $p),
             'modal' => static::overlay($node, $p, $ctx, sheet: false),
             'bottom_sheet' => static::overlay($node, $p, $ctx, sheet: true),
+            'popover' => static::popover($node, $p, $ctx),
+            'accordion' => static::accordion($node, $p, $ctx),
             'carousel' => static::container($node, 'div', 'flex flex-row overflow-x-auto snap-x snap-mandatory gap-4 w-full', $ctx),
             'button_group' => static::buttonGroup($node, $p),
             'webview' => static::webview($node, $p),
@@ -96,8 +98,10 @@ class WebRenderer
             'side_nav_item' => static::navItem($node, $p, bottom: false),
             'side_nav_group' => static::sideNavGroup($node, $p, $ctx),
             'side_nav_header' => static::sideNavHeader($node, $p),
-            'bottom_bar' => static::container($node, 'div', 'flex flex-row items-center gap-2 w-full border-t border-theme-outline-variant bg-theme-surface p-2 mt-auto shrink-0', $ctx),
-            'refreshable', 'gesture_area', 'canvas' => static::container($node, 'div', 'flex flex-col', $ctx),
+            'bottom_bar' => static::container($node, 'div', 'flex flex-row items-center gap-2 w-full border-t border-theme-outline-variant bg-theme-surface p-2 mt-auto shrink-0 sticky bottom-0 z-10', $ctx),
+            // Native refreshables are scroll views with pull-to-refresh on top.
+            'refreshable' => static::container($node, 'div', 'flex flex-col overflow-y-auto min-h-0', $ctx),
+            'gesture_area', 'canvas' => static::container($node, 'div', 'flex flex-col', $ctx),
             'native_root_stack', 'native_root_tabs' => static::chromeRoot($node, $p, $ctx),
             'floating_overlay' => static::floatingOverlay($node, $p, $ctx),
             'native_drawer' => static::children($node, $ctx),
@@ -125,6 +129,18 @@ class WebRenderer
         return "<{$tag}{$attrs} class=\"".static::cls($node, $base).'">'
             .static::children($node, $ctx)
             ."</{$tag}>";
+    }
+
+    /**
+     * Core wraps a screen's roots in a column it builds itself, which fills
+     * the screen through its layout and has no classes for the browser to
+     * read. A minimum height, so a longer screen still scrolls the page.
+     */
+    protected static function fillClass(array $node): string
+    {
+        return empty($node['props']['web_class']) && ($node['layout']['height'] ?? null) === 'fill'
+            ? ' w-full min-h-full'
+            : '';
     }
 
     /**
@@ -1014,6 +1030,61 @@ class WebRenderer
             .$panel.'</div>';
     }
 
+    /**
+     * A bubble over the space the popover element takes up. Closed, only
+     * that (empty) space is left, as on native. `data-edge-overlay` gives an
+     * open one the runtime's focus handling and Escape; the backdrop takes
+     * the tap outside it.
+     */
+    protected static function popover(array $node, array $p, array $ctx): string
+    {
+        $placed = preg_match('/(^|\s)(absolute|fixed)(\s|$)/', $p['web_class'] ?? '') === 1;
+        $class = static::cls($node, $placed ? 'pointer-events-none' : 'relative pointer-events-none');
+
+        if (empty($p['visible'])) {
+            return '<div'.static::idAttr($node).' class="'.$class.'"></div>';
+        }
+
+        $dismiss = ! empty($p['on_dismiss']) ? ' data-edge-dismiss="'.((int) $p['on_dismiss']).'"' : '';
+        $side = ($p['placement'] ?? 'top') === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2';
+
+        return '<div'.static::idAttr($node).$dismiss.' data-edge-overlay class="'.$class.'">'
+            .'<div'.$dismiss.' class="fixed inset-0 z-40 pointer-events-auto"></div>'
+            .'<div role="dialog" tabindex="-1" class="absolute left-1/2 -translate-x-1/2 '.$side
+            .' z-50 w-max max-w-[90vw] pointer-events-auto flex flex-col rounded-2xl bg-theme-surface shadow-2xl">'
+            .static::children($node, $ctx).'</div></div>';
+    }
+
+    /**
+     * `data-edge-expanded` is the value PHP last sent. The runtime compares
+     * it on each update, so a group the person opened stays open until PHP
+     * changes its mind (see edge-web.js).
+     */
+    protected static function accordion(array $node, array $p, array $ctx): string
+    {
+        $header = $content = '';
+        foreach ($node['children'] ?? [] as $child) {
+            match ($child['type'] ?? '') {
+                'accordion_header' => $header .= static::children($child, $ctx),
+                'accordion_content' => $content .= static::children($child, $ctx),
+                default => null,
+            };
+        }
+
+        $open = ! empty($p['expanded']);
+
+        return '<details'.static::idAttr($node)
+            .' data-edge-expanded="'.($open ? '1' : '0').'"'
+            .(! empty($p['on_change']) ? ' data-edge-accordion="'.((int) $p['on_change']).'"' : '')
+            .($open ? ' open' : '')
+            .' class="group/accordion w-full '.static::webClass($node).'">'
+            .'<summary class="flex flex-row items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">'
+            .'<div class="flex flex-row items-center flex-1 min-w-0">'.$header.'</div>'
+            .'<span class="material-symbols-outlined text-theme-primary transition-transform group-open/accordion:rotate-180" aria-hidden="true">keyboard_arrow_down</span>'
+            .'</summary>'
+            .'<div class="flex flex-col">'.$content.'</div></details>';
+    }
+
     protected static function floatingOverlay(array $node, array $p, array $ctx): string
     {
         $align = ($p['alignment'] ?? 'bottom') === 'top' ? 'top-4' : 'bottom-4';
@@ -1328,14 +1399,28 @@ class WebRenderer
             ? preg_replace('/(^|\s)web:\S+/', '$1', $raw)
             : preg_replace('/(^|\s)web:/', '$1', $raw);
 
+        return static::toWebClasses($raw);
+    }
+
+    /**
+     * EDGE class spellings browser Tailwind doesn't know: unitless brackets
+     * (`text-[15]`) are px, and a bare hex color (`from-#B72D55`) goes in
+     * brackets. Public because `edge:css` runs it over the views' source.
+     */
+    public static function toWebClasses(string $classes): string
+    {
+        $classes = preg_replace(
+            '/\b(from|via|to|bg|text|border)-(#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4}))(?![0-9a-z])/i',
+            '$1-[$2]',
+            $classes,
+        );
+
         return preg_replace_callback(
             '/([a-z][a-z0-9-]*)-\[(-?\d+(?:\.\d+)?)\]/',
-            function ($m) {
-                return in_array($m[1], static::UNITLESS, true)
-                    ? $m[0]
-                    : "{$m[1]}-[{$m[2]}px]";
-            },
-            $raw,
+            fn ($m) => in_array($m[1], static::UNITLESS, true)
+                ? $m[0]
+                : "{$m[1]}-[{$m[2]}px]",
+            $classes,
         );
     }
 

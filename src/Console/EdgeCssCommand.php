@@ -239,14 +239,7 @@ class EdgeCssCommand extends Command
         // `web:` variant prefix → applied (stripped) on the web target.
         $src = preg_replace('/(^|[\s"\'])web:/m', '$1', $src);
 
-        // Native unit brackets → px, e.g. text-[15] → text-[15px].
-        return preg_replace_callback(
-            '/([a-z][a-z0-9-]*)-\[(-?\d+(?:\.\d+)?)\]/',
-            fn ($m) => in_array($m[1], WebRenderer::UNITLESS, true)
-                ? $m[0]
-                : "{$m[1]}-[{$m[2]}px]",
-            $src,
-        );
+        return WebRenderer::toWebClasses($src);
     }
 
     protected function inputCss(string $viewsDir, array $rendererFiles, string $buildDir): string
