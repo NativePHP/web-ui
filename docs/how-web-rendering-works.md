@@ -674,3 +674,6 @@ if (class_exists(HtmlRendererRegistry::class)) {
   to register its HTML renderer.
 - `?_platform=mobile` on any screen URL previews the mobile rendering in
   the browser (`@mobile`/`@web` resolve as on-device, `web:` classes drop).
+- `?_platform=ios` does the same inside an iPhone: status bar, safe areas
+  and glass bars (`IosPreview`, `resources/css/ios-preview.css`). Titles
+  look like the system's unless the top bar has a `web-title-class`.

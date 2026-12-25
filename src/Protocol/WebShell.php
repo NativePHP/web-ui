@@ -2,6 +2,7 @@
 
 namespace Native\Mobile\Edge\Web\Protocol;
 
+use Native\Mobile\Edge\Web\Renderer\IosPreview;
 use Native\Mobile\Edge\Web\Renderer\WebTheme;
 
 /**
@@ -44,6 +45,10 @@ class WebShell
             ? ' style="font-family:\''.htmlspecialchars($defaultFont, ENT_QUOTES, 'UTF-8').'\', system-ui, sans-serif"'
             : '';
 
+        $ios = ($state['preview'] ?? null) === 'ios';
+        $bodyClass = $ios ? 'edge-ios ' : '';
+        $previewHead = $ios ? IosPreview::head() : '';
+
         return <<<HTML
 <!doctype html>
 <html lang="en">
@@ -69,8 +74,9 @@ html, body { height: 100%; }
   -webkit-font-smoothing: antialiased; user-select: none;
 }
 </style>
+{$previewHead}
 </head>
-<body class="bg-theme-background text-theme-on-surface antialiased"{$bodyStyle}>
+<body class="{$bodyClass}bg-theme-background text-theme-on-surface antialiased"{$bodyStyle}>
 <div id="edge-root">{$html}</div>
 <script type="application/json" id="edge-state">{$stateJson}</script>
 <script>

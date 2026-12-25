@@ -1103,6 +1103,10 @@
     const t = (sel) => e.target.closest(sel);
     let el;
 
+    // A chosen menu row closes its menu. The browser's own hide is lost
+    // when the event below disables the row while it runs.
+    t('[popovertargetaction="hide"]')?.closest('[popover]')?.hidePopover();
+
     if ((el = t('a[href^="#"]')) && !el.hasAttribute('data-edge-navigate')) {
       // In-page anchor (`#pricing`): scroll to the target ourselves. The
       // screen lives inside its own scroll container, and a native

@@ -1,0 +1,73 @@
+/* The `?_platform=ios` dev preview. Loaded only for that preview. */
+
+/* ── The phone ─────────────────────────────────── */
+.edge-ios [data-edge-status] {
+  position: absolute; inset: 0 0 auto; height: 50px; z-index: 60; pointer-events: none;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 30px 0 34px; box-sizing: border-box;
+  font: 600 16px -apple-system, 'SF Pro Text', system-ui, sans-serif;
+}
+.edge-ios [data-edge-status] > span:last-child { display: flex; align-items: center; gap: 6px; }
+.edge-ios [data-edge-home] {
+  position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px;
+  border-radius: 3px; background: currentColor; opacity: .85; z-index: 60; pointer-events: none;
+}
+.edge-ios [data-edge-dark] > :is([data-edge-status], [data-edge-home]) { color: white; }
+.edge-ios ::-webkit-scrollbar { display: none; }
+.edge-ios * { scrollbar-width: none; }
+
+/* ── Glass ─────────────────────────────────────── */
+.edge-ios :is([data-edge-bar-button], [data-edge-tab-bar]) {
+  background: color-mix(in srgb, var(--color-theme-surface) 55%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, .55); border-radius: 9999px;
+}
+
+/* ── Top bar ───────────────────────────────────── */
+.edge-ios [data-edge-top-bar] { padding-top: 50px; background: var(--color-theme-background); color: var(--color-theme-on-surface); }
+.edge-ios [data-edge-bar-row] { position: relative; padding-top: 0; }
+.edge-ios [data-edge-bar-button] {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  min-width: 44px; height: 44px; padding: 0 9px;
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .6);
+}
+.edge-ios [data-edge-back]::before {
+  content: ''; width: 13px; height: 13px; border: solid currentColor; border-width: 0 0 2.5px 2.5px;
+  transform: translateX(3px) rotate(45deg);
+}
+.edge-ios [data-edge-bar-subtitle] { font-size: 12px; line-height: 16px; opacity: .7; }
+/* The system centers a title between the buttons, whatever their number. */
+.edge-ios [data-edge-top-bar='inline'] [data-edge-bar-row] { min-height: 52px; }
+.edge-ios [data-edge-top-bar='inline'] [data-edge-bar-title] {
+  position: absolute; inset: 0 80px 8px; display: flex; flex-direction: column; justify-content: center;
+  text-align: center; font-size: 17px; font-weight: 600;
+}
+.edge-ios [data-edge-top-bar='inline'] [data-edge-back] { margin-right: auto; }
+.edge-ios [data-edge-top-bar='inline'] [data-edge-bar-title]:first-child + [data-edge-bar-button] { margin-left: auto; }
+/* A large one goes on its own line below them. */
+.edge-ios [data-edge-top-bar='large'] [data-edge-bar-row] { flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+.edge-ios [data-edge-top-bar='large'] [data-edge-back] { margin-right: auto; }
+.edge-ios [data-edge-top-bar='large'] [data-edge-bar-title] { order: 1; flex: 0 0 100%; font-size: 34px; line-height: 1.2; font-weight: 700; }
+
+/* ── Tab bar ───────────────────────────────────── */
+.edge-ios [data-edge-tab-bar] {
+  position: absolute; left: 14px; right: 14px; bottom: 22px; z-index: 20; padding: 7px 10px;
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 1px rgba(255, 255, 255, .15);
+}
+.edge-ios [data-edge-tab-bar] > button { gap: 4px; padding: 12px 0 0; color: var(--color-theme-on-surface); }
+.edge-ios [data-edge-tab-bar] > button > span:first-child { line-height: 1; height: 24px; }
+.edge-ios [data-edge-tab-bar] > [aria-current] { color: var(--color-theme-primary); font-weight: 700; }
+
+.edge-ios [data-edge-bottom-bar] { padding-bottom: 16px; }
+.edge-ios :has(+ [data-edge-bottom-bar]) { padding-bottom: 0 !important; }
+
+/* ── Content ───────────────────────────────────── */
+.edge-ios .material-symbols-outlined { font-family: 'Material Symbols Rounded'; }
+.edge-ios .edge-icon-fill { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+.edge-ios :is(input, textarea)::placeholder { color: currentColor; opacity: .6; }
+
+@media (prefers-color-scheme: dark) {
+  .edge-ios :is([data-edge-bar-button], [data-edge-tab-bar]) { border-color: rgba(255, 255, 255, .16); }
+  .edge-ios [data-edge-bar-button] { box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .14); }
+  .edge-ios [data-edge-tab-bar] { box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .14); }
+}

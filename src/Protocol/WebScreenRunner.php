@@ -106,7 +106,7 @@ class WebScreenRunner implements NativeRouteFallback
 
         TreeObservers::tree($tree, $path);
 
-        $html = WebRenderer::render($tree, ['links' => static::linkMap($component)]);
+        $html = WebRenderer::screen($tree, ['links' => static::linkMap($component)]);
         $title = static::title($component);
         $head = $component instanceof HasWebHead ? $component->webHead() : '';
         $state = [
@@ -359,7 +359,7 @@ class WebScreenRunner implements NativeRouteFallback
         TreeObservers::tree($tree, $path);
 
         return response()->json([
-            'html' => WebRenderer::render($tree, ['links' => static::linkMap($component)]),
+            'html' => WebRenderer::screen($tree, ['links' => static::linkMap($component)]),
             'snapshot' => static::sealedSnapshot($component, $componentClass, $path, $params),
             'effects' => WebBridge::current()?->drainEffects() ?? [],
             // Refreshed advisory intervals: Blade `native:poll` timers can
@@ -391,15 +391,28 @@ class WebScreenRunner implements NativeRouteFallback
         // `id="pricing"` → a real DOM id, so in-page anchors (`#pricing`),
         // analytics hooks and CSS can target an element by name.
         NativeElementCollector::captureAttribute('id', 'web_id');
+        // `web-class`, `web-title-class` and `web-title-font` style the web's drawing of parts the
+        // phone draws itself, such as a top bar and its title.
+        NativeElementCollector::captureAttribute('web-class', 'web_only_class');
+        NativeElementCollector::captureAttribute('web-title-class', 'web_title_class');
+        NativeElementCollector::captureAttribute('web-title-font', 'web_title_font');
 
         // Dev preview: `?_platform=mobile` makes @mobile/@web (System::
         // isMobile via Device.GetInfo) resolve as if on device, so the
         // mobile chrome can be eyeballed in a browser tab.
-        WebRenderer::setMobilePreview($preview === 'mobile');
+        // `?_platform=ios` does the same and frames the screen as an iPhone.
+        $phone = in_array($preview, ['mobile', 'ios'], true);
+        WebRenderer::setMobilePreview($phone);
+        WebRenderer::setIosPreview($preview === 'ios');
 
-        if ($preview === 'mobile') {
+        // The SF Symbol says whether an icon is a filled one.
+        if ($preview === 'ios') {
+            NativeElementCollector::captureAttribute('ios', 'web_ios');
+        }
+
+        if ($phone) {
             $bridge->respondTo('Device.GetInfo', [
-                'info' => json_encode(['platform' => 'android', 'model' => 'Web Preview']),
+                'info' => json_encode(['platform' => $preview === 'ios' ? 'ios' : 'android', 'model' => 'Web Preview']),
             ]);
         }
 

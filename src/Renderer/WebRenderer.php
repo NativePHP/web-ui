@@ -30,9 +30,29 @@ class WebRenderer
      */
     protected static bool $mobilePreview = false;
 
+    /**
+     * The `?_platform=ios` dev preview: the screen as an iPhone frames it,
+     * with its status bar, safe areas and Liquid Glass bars. Drawn by
+     * {@see IosPreview} and resources/css/ios-preview.css.
+     */
+    protected static bool $iosPreview = false;
+
     public static function setMobilePreview(bool $on): void
     {
         static::$mobilePreview = $on;
+    }
+
+    public static function setIosPreview(bool $on): void
+    {
+        static::$iosPreview = $on;
+    }
+
+    /** A whole screen: the tree, inside the phone when previewing one. */
+    public static function screen(array $tree, array $ctx = []): string
+    {
+        $html = static::render($tree, $ctx);
+
+        return static::$iosPreview ? IosPreview::frame($html, $tree) : $html;
     }
 
     public static function render(array $node, array $ctx = []): string
@@ -61,7 +81,7 @@ class WebRenderer
             'text' => static::text($node, $p, $ctx),
             'image' => static::image($node, $p),
             'icon' => static::icon($node, $p),
-            'pressable' => static::container($node, 'button', 'flex flex-col appearance-none text-left cursor-pointer', $ctx, ' type="button"'),
+            'pressable' => static::pressable($node, $ctx),
             'button' => static::button($node, $p, $ctx),
             'outlined_text_input', 'filled_text_input', 'bare_text_input', 'text_input' => static::textInput($node, $p, $type),
             'toggle' => static::toggle($node, $p),
@@ -98,7 +118,9 @@ class WebRenderer
             'side_nav_item' => static::navItem($node, $p, bottom: false),
             'side_nav_group' => static::sideNavGroup($node, $p, $ctx),
             'side_nav_header' => static::sideNavHeader($node, $p),
-            'bottom_bar' => static::container($node, 'div', 'flex flex-row items-center gap-2 w-full border-t border-theme-outline-variant bg-theme-surface p-2 mt-auto shrink-0 sticky bottom-0 z-10', $ctx),
+            'bottom_bar' => static::$iosPreview
+                ? static::container($node, 'div', 'flex flex-row items-center w-full shrink-0', $ctx, ' data-edge-bottom-bar')
+                : static::container($node, 'div', 'flex flex-row items-center gap-2 w-full border-t border-theme-outline-variant bg-theme-surface p-2 mt-auto shrink-0 sticky bottom-0 z-10', $ctx),
             // Native refreshables are scroll views with pull-to-refresh on top.
             'refreshable' => static::container($node, 'div', 'flex flex-col overflow-y-auto min-h-0', $ctx),
             'gesture_area', 'canvas' => static::container($node, 'div', 'flex flex-col', $ctx),
@@ -126,9 +148,71 @@ class WebRenderer
             $attrs = static::idAttr($node).static::pressAttrs($node, $isButton).static::styleAttr($node).$extra;
         }
 
+        // The phone places an absolute child in its parent, whatever that is.
+        if (static::anchorsChild($node)) {
+            $base .= ' relative';
+        }
+
+        // iOS clips children to a rounded corner. Android and the web don't.
+        if (static::$iosPreview && ($node['children'] ?? []) !== [] && preg_match('/(^|\s)rounded/', $node['props']['web_class'] ?? '') === 1) {
+            $base .= ' overflow-hidden';
+        }
+
         return "<{$tag}{$attrs} class=\"".static::cls($node, $base).'">'
             .static::children($node, $ctx)
             ."</{$tag}>";
+    }
+
+    /** Whether a child is placed against this node, which has no position of its own yet. */
+    protected static function anchorsChild(array $node): bool
+    {
+        if (preg_match('/(^|\s)(absolute|relative|fixed|sticky)(\s|$)/', $node['props']['web_class'] ?? '') === 1) {
+            return false;
+        }
+
+        foreach ($node['children'] ?? [] as $child) {
+            if (($child['type'] ?? '') === 'popover' || (static::$iosPreview && ($child['layout']['position_type'] ?? 0) === 1)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A pressable's `:menu` arrives as `top_bar_action` children, which the
+     * phone opens as its own menu. Here they go in a browser popover, so
+     * they stay out of the page until the pressable is tapped.
+     */
+    protected static function pressable(array $node, array $ctx): string
+    {
+        $base = 'flex flex-col appearance-none text-left cursor-pointer';
+        $isItem = fn (array $child) => ($child['type'] ?? '') === 'top_bar_action';
+        $items = array_filter($node['children'] ?? [], $isItem);
+
+        if ($items === []) {
+            return static::container($node, 'button', $base, $ctx, ' type="button"');
+        }
+
+        $id = 'edge-menu-'.((int) ($node['id'] ?? 0));
+        $node['children'] = array_values(array_filter($node['children'], fn (array $child) => ! $isItem($child)));
+
+        $rows = '';
+        foreach ($items as $item) {
+            $p = $item['props'] ?? [];
+            $rows .= ! empty($p['divider'])
+                ? '<hr class="border-theme-outline-variant">'
+                : '<button type="button"'.static::idAttr($item).static::pressAttrs($item, true)
+                    .(isset($p['url']) && $p['url'] !== '' ? ' data-edge-navigate="'.static::e($p['url']).'"' : '')
+                    .(! empty($p['disabled']) ? ' disabled' : '')
+                    .' popovertarget="'.$id.'" popovertargetaction="hide" class="w-full px-4 py-3 text-left cursor-pointer disabled:opacity-50 '
+                    .(! empty($p['destructive']) ? 'text-theme-destructive' : 'text-theme-on-surface').'">'
+                    .static::e($p['label'] ?? '').'</button>';
+        }
+
+        return static::container($node, 'button', $base, $ctx, ' type="button" popovertarget="'.$id.'"')
+            .'<div popover id="'.$id.'" class="m-auto min-w-56 rounded-2xl bg-theme-surface shadow-xl overflow-hidden backdrop:bg-black/30">'
+            .'<div class="flex flex-col">'.$rows.'</div></div>';
     }
 
     /**
@@ -138,9 +222,12 @@ class WebRenderer
      */
     protected static function fillClass(array $node): string
     {
-        return empty($node['props']['web_class']) && ($node['layout']['height'] ?? null) === 'fill'
-            ? ' w-full min-h-full'
-            : '';
+        if (! empty($node['props']['web_class']) || ($node['layout']['height'] ?? null) !== 'fill') {
+            return '';
+        }
+
+        // A phone's screen has a fixed height: its scroll views do the scrolling.
+        return static::$iosPreview ? ' w-full h-full' : ' w-full min-h-full';
     }
 
     /**
@@ -154,7 +241,7 @@ class WebRenderer
     protected static function styleAttr(array $node): string
     {
         // absoluteCss() segments each end in ';', so plain concat is safe.
-        $css = static::absoluteCss($node).trim((string) ($node['props']['web_style'] ?? ''));
+        $css = static::absoluteCss($node).(static::$iosPreview ? IosPreview::insetCss($node) : '').trim((string) ($node['props']['web_style'] ?? ''));
 
         return $css === '' ? '' : ' style="'.static::e($css).'"';
     }
@@ -257,7 +344,7 @@ class WebRenderer
     }
 
     /** `font="..."` token (alias or file basename) → inline font-family. */
-    protected static function fontAttr(array $p, string $key = 'font_name'): string
+    public static function fontAttr(array $p, string $key = 'font_name'): string
     {
         $family = WebTheme::resolveFont($p[$key] ?? null);
 
@@ -338,7 +425,7 @@ class WebRenderer
                 ." style=\"{$style}\"{$aria}>".$svg.'</span>';
         }
 
-        $name = $p['name'] ?? null;
+        $name = $p['name'] ?? IosPreview::symbol($p);
 
         if (! $name) {
             return '';
@@ -349,7 +436,7 @@ class WebRenderer
         }
 
         return '<span'.static::idAttr($node).static::pressAttrs($node, false)
-            .' class="material-symbols-outlined select-none '.$extraClass.' '.static::webClass($node).'"'
+            .' class="material-symbols-outlined select-none '.(static::$iosPreview ? IosPreview::iconClass($p) : '').$extraClass.' '.static::webClass($node).'"'
             .($style !== '' ? " style=\"{$style}\"" : '')
             .$aria.'>'.static::e(static::materialName($name)).'</span>';
     }
@@ -1147,7 +1234,11 @@ class WebRenderer
         }
 
         $header = '';
-        if (! $hideNav && ($title !== '' || $back || $actionsHtml !== '' || $search !== '')) {
+        if (static::$iosPreview) {
+            $header = $hideNav || ($title === '' && ! $back && $actionsHtml === '' && $search === '')
+                ? ''
+                : IosPreview::topBar($p, (string) $title, $back, $actionsHtml, $search);
+        } elseif (! $hideNav && ($title !== '' || $back || $actionsHtml !== '' || $search !== '')) {
             $navFont = static::fontAttr(['font_name' => $p['nav_font_name'] ?? $p['font_name'] ?? null]);
             $header = '<header class="flex flex-col bg-theme-surface border-b border-theme-outline-variant shrink-0 sticky top-0 z-10">'
                 .'<div class="flex flex-row items-center gap-2 px-2 py-2.5">'
@@ -1201,10 +1292,12 @@ class WebRenderer
                 $items .= static::navItem($tab, $tab['props'] ?? [], bottom: true);
             }
 
-            $tabBar = '<nav data-edge-tab-bar class="flex flex-row justify-around items-stretch w-full border-t border-theme-outline-variant bg-theme-surface shrink-0">'.$items.'</nav>';
+            $tabBar = static::$iosPreview
+                ? '<nav data-edge-tab-bar class="flex flex-row">'.$items.'</nav>'
+                : '<nav data-edge-tab-bar class="flex flex-row justify-around items-stretch w-full border-t border-theme-outline-variant bg-theme-surface shrink-0">'.$items.'</nav>';
         }
 
-        return '<div'.static::idAttr($node).' class="flex flex-col h-full w-full overflow-hidden">'
+        return '<div'.static::idAttr($node).' class="relative flex flex-col h-full w-full overflow-hidden">'
             .$header
             .'<div class="flex flex-col flex-1 min-h-0 overflow-y-auto">'.$contentHtml.'</div>'
             .$tabBar
@@ -1227,6 +1320,7 @@ class WebRenderer
 
     protected static function topBarAction(array $node, array $p): string
     {
+        $p['icon'] ??= IosPreview::symbol($p);
         $inner = ! empty($p['icon'])
             ? '<span class="material-symbols-outlined">'.static::e(static::materialName($p['icon'])).'</span>'
             : static::e($p['label'] ?? '');
@@ -1236,13 +1330,16 @@ class WebRenderer
             : '';
 
         return '<button type="button"'.static::idAttr($node).static::pressAttrs($node, true).$nav
-            .' class="cursor-pointer p-1.5 rounded-full hover:bg-theme-surface-variant text-theme-on-surface '
+            .(isset($p['label']) && $p['label'] !== '' && ! empty($p['icon']) && ($p['a11y_label'] ?? '') === '' ? ' aria-label="'.static::e($p['label']).'"' : '')
+            .' data-edge-bar-button class="cursor-pointer p-1.5 rounded-full hover:bg-theme-surface-variant '
+            .(str_contains($p['web_only_class'] ?? '', 'text-') ? '' : 'text-theme-on-surface ')
             .(! empty($p['destructive']) ? 'text-theme-destructive ' : '').static::webClass($node).'">'
             .$inner.'</button>';
     }
 
     protected static function navItem(array $node, array $p, bool $bottom): string
     {
+        $p['icon'] ??= IosPreview::symbol($p);
         $active = ! empty($p['active']);
 
         $icon = ! empty($p['icon'])
@@ -1261,6 +1358,7 @@ class WebRenderer
         $cls .= $active ? 'text-theme-primary font-medium' : 'text-theme-on-surface-variant';
 
         return '<button type="button"'.static::idAttr($node).static::pressAttrs($node, true).$nav
+            .($active ? ' aria-current="page"' : '')
             .' class="'.$cls.' '.static::webClass($node).'">'
             .'<span class="relative">'.$icon.$badge.'</span>'
             .(isset($p['label']) && $p['label'] !== '' ? '<span>'.static::e($p['label']).'</span>' : '')
@@ -1392,7 +1490,7 @@ class WebRenderer
     /** The author's raw class string, with native bracket units mapped to px. */
     protected static function webClass(array $node): string
     {
-        $raw = $node['props']['web_class'] ?? '';
+        $raw = trim(($node['props']['web_class'] ?? '').' '.($node['props']['web_only_class'] ?? ''));
 
         if ($raw === '') {
             return '';
@@ -1404,6 +1502,10 @@ class WebRenderer
         $raw = static::$mobilePreview
             ? preg_replace('/(^|\s)web:\S+/', '$1', $raw)
             : preg_replace('/(^|\s)web:/', '$1', $raw);
+
+        if (static::$iosPreview) {
+            $raw = preg_replace('/(^|\s)ios:/', '$1', $raw);
+        }
 
         return static::toWebClasses($raw);
     }
@@ -1431,7 +1533,7 @@ class WebRenderer
     }
 
     /** ARGB (#AARRGGBB) wire colors → CSS #RRGGBBAA. */
-    protected static function cssColor(string $hex): string
+    public static function cssColor(string $hex): string
     {
         if (strlen($hex) === 9 && str_starts_with($hex, '#')) {
             return '#'.substr($hex, 3).substr($hex, 1, 2);
