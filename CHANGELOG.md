@@ -12,6 +12,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fold `accordion` content away until it is expanded, and report changes.
 - Scroll inside a `refreshable`, keep a `bottom_bar` at the bottom of the
   screen, and read bare hex color classes such as `from-#B72D55`.
+- Leave the alignment of an element placed with the `absolute` class to its
+  own classes. Its children were always centered.
 
 First public alpha, installable from `main`. Renders `Route::native()`
 screens as HTML in a browser from the same Blade source the mobile app

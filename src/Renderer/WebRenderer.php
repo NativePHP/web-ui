@@ -173,6 +173,12 @@ class WebRenderer
             return '';
         }
 
+        // Placed by classes: the browser has those, and the centering below
+        // would override the author's own items-* and justify-*.
+        if (preg_match('/(^|\s)absolute(\s|$)/', $node['props']['web_class'] ?? '') === 1) {
+            return '';
+        }
+
         $css = 'position:absolute;z-index:10;display:flex;align-items:center;justify-content:center;';
 
         [$top, $right, $bottom, $left] = ($layout['position'] ?? [0, 0, 0, 0]) + [0, 0, 0, 0];
