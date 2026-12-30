@@ -2,6 +2,7 @@
 
 namespace Native\Mobile\Edge\Web\Protocol;
 
+use Native\Mobile\Edge\Web\Renderer\IosPreview;
 use Native\Mobile\Edge\Web\Renderer\WebTheme;
 
 /**
@@ -32,9 +33,29 @@ class WebShell
         ], JSON_HEX_TAG | JSON_HEX_AMP);
 
         $runtime = file_get_contents(__DIR__.'/../../resources/js/edge-web.js');
-        $tailwind = static::tailwindHead();
-        $fonts = static::fontCss();
+
+        return static::document(
+            html: $html,
+            title: $title,
+            head: $head."\n".static::tailwindHead(),
+            fonts: static::fontCss(),
+            ios: ($state['preview'] ?? null) === 'ios',
+            scripts: "<script type=\"application/json\" id=\"edge-state\">{$stateJson}</script>\n<script>\n{$runtime}\n</script>",
+        );
+    }
+
+    /**
+     * The page around a rendered screen, without deciding what runs in it:
+     * page() adds the live runtime, ScreenDocument leaves it a picture.
+     *
+     * @param  string  $head  Trusted markup, emitted raw after <title>.
+     * @param  string  $fonts  @font-face rules.
+     * @param  string  $scripts  Trusted markup, emitted raw at the end of <body>.
+     */
+    public static function document(string $html, string $title, string $head, string $fonts = '', bool $ios = false, string $scripts = '', string $htmlClass = ''): string
+    {
         $titleEsc = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+        $htmlAttr = $htmlClass !== '' ? ' class="'.htmlspecialchars($htmlClass, ENT_QUOTES, 'UTF-8').'"' : '';
 
         // App-wide default face (Theme fonts.default), same as native.
         $defaultFont = isset(WebTheme::fontAliases()['default'])
@@ -44,15 +65,17 @@ class WebShell
             ? ' style="font-family:\''.htmlspecialchars($defaultFont, ENT_QUOTES, 'UTF-8').'\', system-ui, sans-serif"'
             : '';
 
+        $bodyClass = $ios ? 'edge-ios ' : '';
+        $previewHead = $ios ? IosPreview::head() : '';
+
         return <<<HTML
 <!doctype html>
-<html lang="en">
+<html lang="en"{$htmlAttr}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{$titleEsc}</title>
 {$head}
-{$tailwind}
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200">
 <style>
 {$fonts}
@@ -69,13 +92,11 @@ html, body { height: 100%; }
   -webkit-font-smoothing: antialiased; user-select: none;
 }
 </style>
+{$previewHead}
 </head>
-<body class="bg-theme-background text-theme-on-surface antialiased"{$bodyStyle}>
+<body class="{$bodyClass}bg-theme-background text-theme-on-surface antialiased"{$bodyStyle}>
 <div id="edge-root">{$html}</div>
-<script type="application/json" id="edge-state">{$stateJson}</script>
-<script>
-{$runtime}
-</script>
+{$scripts}
 </body>
 </html>
 HTML;
@@ -112,11 +133,25 @@ HTML;
      */
     protected static function fontCss(): string
     {
-        $css = '';
+        $faces = [];
 
         foreach (WebTheme::fontFiles() as $file) {
-            $family = preg_replace('/\.(ttf|otf|woff2?)$/i', '', $file);
-            $url = EdgeEndpoint::fontUrl($file);
+            $faces[$file] = EdgeEndpoint::fontUrl($file);
+        }
+
+        return static::fontFaces($faces);
+    }
+
+    /**
+     * @param  array<string, string>  $files  font file name => where the browser gets it
+     */
+    public static function fontFaces(array $files): string
+    {
+        $css = '';
+
+        foreach ($files as $file => $url) {
+            $family = addslashes(preg_replace('/\.(ttf|otf|woff2?)$/i', '', $file));
+            $url = addslashes($url);
             $format = match (strtolower(pathinfo($file, PATHINFO_EXTENSION))) {
                 'otf' => 'opentype',
                 'woff' => 'woff',
@@ -124,7 +159,7 @@ HTML;
                 default => 'truetype',
             };
 
-            $css .= "@font-face { font-family: '".addslashes($family)."'; src: url('{$url}') format('{$format}'); font-display: swap; }\n";
+            $css .= "@font-face { font-family: '{$family}'; src: url('{$url}') format('{$format}'); font-display: swap; }\n";
         }
 
         return $css;
@@ -137,10 +172,17 @@ HTML;
      *
      * Public: `edge:css` embeds the same block in its build input so the
      * static sheet carries identical tokens to the CDN fallback.
+     *
+     * @param  string|null  $appearance  `light` or `dark` to use that palette
+     *                                   whatever the reader's own setting is
      */
-    public static function themeCss(): string
+    public static function themeCss(?string $appearance = null): string
     {
         [$light, $dark] = WebTheme::palette();
+
+        if ($appearance !== null) {
+            $light = $dark = $appearance === 'dark' ? $dark : $light;
+        }
 
         $themeVars = '';
         foreach ($light as $token => $hex) {

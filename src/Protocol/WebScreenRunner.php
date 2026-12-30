@@ -7,12 +7,12 @@ use Illuminate\View\View;
 use Native\Mobile\Edge\CallbackRegistry;
 use Native\Mobile\Edge\Contracts\NativeRouteFallback;
 use Native\Mobile\Edge\NativeComponent;
-use Native\Mobile\Edge\NativeElementCollector;
 use Native\Mobile\Edge\NativeRouter;
 use Native\Mobile\Edge\NavigationIntent;
 use Native\Mobile\Edge\TreeObservers;
 use Native\Mobile\Edge\Web\Bridge\WebBridge;
 use Native\Mobile\Edge\Web\Contracts\HasWebHead;
+use Native\Mobile\Edge\Web\Renderer\WebAttributes;
 use Native\Mobile\Edge\Web\Renderer\WebRenderer;
 use Native\Mobile\Platform;
 use Native\Mobile\Testing\FakeBridge;
@@ -106,7 +106,7 @@ class WebScreenRunner implements NativeRouteFallback
 
         TreeObservers::tree($tree, $path);
 
-        $html = WebRenderer::render($tree, ['links' => static::linkMap($component)]);
+        $html = WebRenderer::screen($tree, ['links' => static::linkMap($component)]);
         $title = static::title($component);
         $head = $component instanceof HasWebHead ? $component->webHead() : '';
         $state = [
@@ -359,7 +359,7 @@ class WebScreenRunner implements NativeRouteFallback
         TreeObservers::tree($tree, $path);
 
         return response()->json([
-            'html' => WebRenderer::render($tree, ['links' => static::linkMap($component)]),
+            'html' => WebRenderer::screen($tree, ['links' => static::linkMap($component)]),
             'snapshot' => static::sealedSnapshot($component, $componentClass, $path, $params),
             'effects' => WebBridge::current()?->drainEffects() ?? [],
             // Refreshed advisory intervals: Blade `native:poll` timers can
@@ -380,26 +380,20 @@ class WebScreenRunner implements NativeRouteFallback
         // responses must keep intercepting.
         $bridge = FakeBridge::current() ?? WebBridge::enable();
 
-        // Web passthrough attributes, via core's generic capture registry:
-        // the raw class string (real Tailwind runs in the browser), raw
-        // inline style (runtime-computed values the build-time class scan
-        // can't see), and the web= icon name. Registering per boot is
-        // idempotent across reused workers.
-        NativeElementCollector::captureAttribute('class', 'web_class');
-        NativeElementCollector::captureAttribute('style', 'web_style');
-        NativeElementCollector::captureAttribute('web', 'web_icon');
-        // `id="pricing"` → a real DOM id, so in-page anchors (`#pricing`),
-        // analytics hooks and CSS can target an element by name.
-        NativeElementCollector::captureAttribute('id', 'web_id');
+        // The attributes the web renderer reads as written: classes, style, id…
+        WebAttributes::capture(ios: $preview === 'ios');
 
         // Dev preview: `?_platform=mobile` makes @mobile/@web (System::
         // isMobile via Device.GetInfo) resolve as if on device, so the
         // mobile chrome can be eyeballed in a browser tab.
-        WebRenderer::setMobilePreview($preview === 'mobile');
+        // `?_platform=ios` does the same and frames the screen as an iPhone.
+        $phone = in_array($preview, ['mobile', 'ios'], true);
+        WebRenderer::setMobilePreview($phone);
+        WebRenderer::setIosPreview($preview === 'ios');
 
-        if ($preview === 'mobile') {
+        if ($phone) {
             $bridge->respondTo('Device.GetInfo', [
-                'info' => json_encode(['platform' => 'android', 'model' => 'Web Preview']),
+                'info' => json_encode(['platform' => $preview === 'ios' ? 'ios' : 'android', 'model' => 'Web Preview']),
             ]);
         }
 
@@ -418,6 +412,27 @@ class WebScreenRunner implements NativeRouteFallback
             $component->setLayout($layout);
         }
 
+        static::attach($component, $uri, $params);
+
+        // `$mount = false` is the #[Lazy] placeholder GET: everything above
+        // (bridge, platform, router, callback registry, event listeners) is
+        // still needed to render the placeholder, but mount() — the slow
+        // work being deferred — is skipped until the {type:'lazy'} update.
+        if ($mount) {
+            $component->mount();
+        }
+
+        return $component;
+    }
+
+    /**
+     * Give a screen what the phone's run loop gives it before its first
+     * frame: a router that knows where it is, and a callback registry.
+     *
+     * @internal Shared with ScreenDocument.
+     */
+    public static function attach(NativeComponent $component, string $uri, array $params = []): void
+    {
         // Attach a router with this screen on its stack so currentUri()-
         // driven chrome (tab highlighting etc.) behaves as on device.
         $router = new NativeRouter;
@@ -432,20 +447,14 @@ class WebScreenRunner implements NativeRouteFallback
             $this->nativeCallbacks ??= new CallbackRegistry;
             $this->registerNativeEventListeners();
         });
-
-        // `$mount = false` is the #[Lazy] placeholder GET: everything above
-        // (bridge, platform, router, callback registry, event listeners) is
-        // still needed to render the placeholder, but mount() — the slow
-        // work being deferred — is skipped until the {type:'lazy'} update.
-        if ($mount) {
-            $component->mount();
-        }
-
-        return $component;
     }
 
-    /** One render frame → the wire tree array (every node emitted FULL). */
-    protected static function renderTree(NativeComponent $component): array
+    /**
+     * One render frame → the wire tree array (every node emitted FULL).
+     *
+     * @internal Shared with ScreenDocument.
+     */
+    public static function renderTree(NativeComponent $component): array
     {
         return static::scoped($component, function () {
             /** @var NativeComponent $this */
