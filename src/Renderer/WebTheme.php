@@ -58,6 +58,32 @@ class WebTheme
         return strcasecmp($file, 'system') === 0 ? null : $file;
     }
 
+    /** @var array<string, string>|null icon file name, without .svg => its SVG */
+    protected static ?array $icons = null;
+
+    /**
+     * Take `custom:` icons from here instead of the app's resources/icons,
+     * for drawing the screens of another app. Null goes back to the app's own.
+     *
+     * @param  array<string, string>|null  $icons
+     */
+    public static function useIcons(?array $icons): void
+    {
+        static::$icons = $icons;
+    }
+
+    /** The SVG of a `custom:` icon, or null when the app has none by that name. */
+    public static function icon(string $name): ?string
+    {
+        if (static::$icons !== null) {
+            return static::$icons[$name] ?? null;
+        }
+
+        $path = resource_path('icons/'.basename($name).'.svg');
+
+        return is_file($path) ? file_get_contents($path) : null;
+    }
+
     /** Font files available in the app's resources/fonts directory. */
     public static function fontFiles(): array
     {

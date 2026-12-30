@@ -5,6 +5,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Add `ScreenDocument`, which draws one screen from its elements alone as a
+  standalone page, with a theme, fonts and icons that belong to it and not to
+  the running app.
+- Draw `custom:` icons from the app's own SVG files.
 - Fix browser input and action events on NativePHP versions that expose
   `dispatchUiEvent()`, retaining the legacy dispatcher for older versions.
 - Draw `popover` as a bubble while it is visible. A closed one showed its

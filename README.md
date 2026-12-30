@@ -23,6 +23,8 @@ package changes nothing about the native app.
   desktop shell can reuse it with its own transport.
 - `src/Protocol/` — the stateless Livewire-style machinery: sealed HMAC
   snapshots, APP_KEY-hashed endpoints, uploads, the page shell.
+  `ScreenDocument` draws one screen's elements as a standalone, inert page
+  for tools that show another app's screens.
 - `src/Bridge/` — `WebBridge` + driver registry: PHP drivers or queued
   client effects standing in for device APIs.
 - `src/Console/` — `edge:css` build-time Tailwind compilation, `edge:watch`

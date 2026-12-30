@@ -369,6 +369,12 @@ class WebRenderer
         static::$localSrcResolver = $resolver;
     }
 
+    /** The resolver in use, so a caller can swap it for one render and put it back. */
+    public static function localSrcResolver(): ?callable
+    {
+        return static::$localSrcResolver;
+    }
+
     protected static function image(array $node, array $p): string
     {
         $rawSrc = (string) ($p['src'] ?? '');
@@ -431,6 +437,15 @@ class WebRenderer
             return '';
         }
 
+        if (($svg = static::customIcon($name)) !== null) {
+            $size = (float) ($p['size'] ?? 24);
+            $style .= "width:{$size}px;height:{$size}px;";
+
+            return '<span'.static::idAttr($node).static::pressAttrs($node, false)
+                .' class="'.self::CUSTOM_ICON.$extraClass.' '.static::webClass($node).'"'
+                ." style=\"{$style}\"{$aria}>".$svg.'</span>';
+        }
+
         if (isset($p['size'])) {
             $style .= 'font-size:'.((float) $p['size']).'px;';
         }
@@ -439,6 +454,29 @@ class WebRenderer
             .' class="material-symbols-outlined select-none '.(static::$iosPreview ? IosPreview::iconClass($p) : '').$extraClass.' '.static::webClass($node).'"'
             .($style !== '' ? " style=\"{$style}\"" : '')
             .$aria.'>'.static::e(static::materialName($name)).'</span>';
+    }
+
+    /** How the SVG of a `custom:` icon sits in its box, tinted like a glyph of the icon font. */
+    private const CUSTOM_ICON = 'inline-block shrink-0 select-none [&>svg]:block [&>svg]:w-full [&>svg]:h-full [&>svg]:fill-current ';
+
+    /**
+     * `custom:logo` is the app's own resources/icons/logo.svg, which the
+     * phones build into the app. Null for every other name, and an empty
+     * string when the app has no such file.
+     */
+    protected static function customIcon(string $name): ?string
+    {
+        return str_starts_with($name, 'custom:') ? (string) WebTheme::icon(substr($name, 7)) : null;
+    }
+
+    /** An icon inside a control: a button's, a field's, a tab's. */
+    protected static function glyph(string $name, string $class = ''): string
+    {
+        if (($svg = static::customIcon($name)) !== null) {
+            return '<span class="'.self::CUSTOM_ICON.'w-[1em] h-[1em] '.($class === '' ? 'text-[24px]' : $class).'" aria-hidden="true">'.$svg.'</span>';
+        }
+
+        return '<span class="'.trim('material-symbols-outlined '.$class).'" aria-hidden="true">'.static::e(static::materialName($name)).'</span>';
     }
 
     /**
@@ -502,11 +540,11 @@ class WebRenderer
         if (! empty($p['loading'])) {
             $inner .= '<span class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin"></span>';
         } elseif (! empty($p['leading_icon'])) {
-            $inner .= '<span class="material-symbols-outlined text-[20px] leading-none">'.static::e(static::materialName($p['leading_icon'])).'</span>';
+            $inner .= static::glyph($p['leading_icon'], 'text-[20px] leading-none');
         }
         $inner .= static::e($p['label'] ?? '');
         if (! empty($p['trailing_icon'])) {
-            $inner .= '<span class="material-symbols-outlined text-[20px] leading-none">'.static::e(static::materialName($p['trailing_icon'])).'</span>';
+            $inner .= static::glyph($p['trailing_icon'], 'text-[20px] leading-none');
         }
 
         $class = 'inline-flex items-center justify-center gap-2 font-medium cursor-pointer select-none '
@@ -570,7 +608,7 @@ class WebRenderer
         // icons; `loading` replaces the trailing icon with a spinner.
         $lead = '';
         if (! empty($p['leading_icon'])) {
-            $lead .= '<span class="material-symbols-outlined text-[20px] leading-none text-theme-on-surface-variant select-none" aria-hidden="true">'.static::e(static::materialName($p['leading_icon'])).'</span>';
+            $lead .= static::glyph($p['leading_icon'], 'text-[20px] leading-none text-theme-on-surface-variant select-none');
         }
         if (isset($p['prefix']) && $p['prefix'] !== '') {
             $lead .= '<span class="text-theme-on-surface-variant select-none">'.static::e($p['prefix']).'</span>';
@@ -582,7 +620,7 @@ class WebRenderer
         if (! empty($p['loading'])) {
             $trail .= '<span class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin text-theme-on-surface-variant"></span>';
         } elseif (! empty($p['trailing_icon'])) {
-            $trail .= '<span class="material-symbols-outlined text-[20px] leading-none text-theme-on-surface-variant select-none" aria-hidden="true">'.static::e(static::materialName($p['trailing_icon'])).'</span>';
+            $trail .= static::glyph($p['trailing_icon'], 'text-[20px] leading-none text-theme-on-surface-variant select-none');
         }
 
         $inputCls = 'w-full outline-none focus:border-theme-primary text-theme-on-surface placeholder:text-theme-on-surface-variant '.$variantCls;
@@ -801,7 +839,7 @@ class WebRenderer
             : 'border-theme-outline text-theme-on-surface';
 
         $icon = ! empty($p['icon'])
-            ? '<span class="material-symbols-outlined text-[18px] leading-none">'.static::e(static::materialName($p['icon'])).'</span>'
+            ? static::glyph($p['icon'], 'text-[18px] leading-none')
             : '';
 
         return '<button type="button"'.static::idAttr($node)
@@ -851,7 +889,7 @@ class WebRenderer
                 if (! empty($p['web_icon']) && ($svg = static::heroicon($p['web_icon'])) !== null) {
                     $glyph = '<span class="inline-block w-5 h-5 [&>svg]:w-full [&>svg]:h-full">'.$svg.'</span>';
                 } else {
-                    $glyph = '<span class="material-symbols-outlined text-[22px] leading-none">'.static::e(static::materialName($p['leading_icon'] ?? $lv ?? '')).'</span>';
+                    $glyph = static::glyph($p['leading_icon'] ?? $lv ?? '', 'text-[22px] leading-none');
                 }
 
                 if (! empty($p['leading_icon_bg_color'])) {
@@ -896,7 +934,7 @@ class WebRenderer
         $tv = $p['trailing_value'] ?? null;
         switch ($p['trailing_type'] ?? null) {
             case 'icon':
-                $trailing = '<span class="material-symbols-outlined text-theme-on-surface-variant">'.static::e(static::materialName($p['trailing_icon'] ?? $tv ?? '')).'</span>';
+                $trailing = static::glyph($p['trailing_icon'] ?? $tv ?? '', 'text-[24px] text-theme-on-surface-variant');
                 break;
             case 'text':
                 $trailing = '<span class="text-sm text-theme-on-surface-variant">'.static::e($tv ?? '').'</span>';
@@ -1018,7 +1056,7 @@ class WebRenderer
             : 'border-b-2 border-transparent text-theme-on-surface-variant';
 
         $icon = ! empty($p['icon'])
-            ? '<span class="material-symbols-outlined text-[20px] leading-none">'.static::e(static::materialName($p['icon'])).'</span>'
+            ? static::glyph($p['icon'], 'text-[20px] leading-none')
             : '';
 
         return '<button type="button"'.static::idAttr($node)
@@ -1322,7 +1360,7 @@ class WebRenderer
     {
         $p['icon'] ??= IosPreview::symbol($p);
         $inner = ! empty($p['icon'])
-            ? '<span class="material-symbols-outlined">'.static::e(static::materialName($p['icon'])).'</span>'
+            ? static::glyph($p['icon'])
             : static::e($p['label'] ?? '');
 
         $nav = isset($p['url']) && $p['url'] !== ''
@@ -1343,7 +1381,7 @@ class WebRenderer
         $active = ! empty($p['active']);
 
         $icon = ! empty($p['icon'])
-            ? '<span class="material-symbols-outlined">'.static::e(static::materialName($p['icon'])).'</span>'
+            ? static::glyph($p['icon'])
             : '';
 
         $badge = isset($p['badge']) && $p['badge'] !== '' && $p['badge'] !== null
